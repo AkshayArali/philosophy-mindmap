@@ -1,0 +1,899 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Philosophy Knowledge Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #e8e0d0;
+    font-family: 'Georgia', serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #canvas { width: 100vw; height: 100vh; }
+
+  /* Sidebar */
+  #sidebar {
+    position: fixed;
+    right: 0; top: 0;
+    width: 340px;
+    height: 100vh;
+    background: rgba(10,10,20,0.95);
+    border-left: 1px solid rgba(255,255,255,0.08);
+    padding: 28px 24px;
+    overflow-y: auto;
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(.4,0,.2,1);
+    z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+  #sidebar.open { transform: translateX(0); }
+
+  #sidebar-close {
+    position: absolute;
+    top: 18px; right: 18px;
+    background: none; border: none;
+    color: rgba(255,255,255,0.4);
+    font-size: 20px; cursor: pointer;
+    transition: color 0.2s;
+  }
+  #sidebar-close:hover { color: white; }
+
+  #sidebar-type {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    opacity: 0.5;
+  }
+  #sidebar-name {
+    font-size: 22px;
+    font-weight: normal;
+    margin-bottom: 4px;
+    line-height: 1.3;
+  }
+  #sidebar-years {
+    font-size: 13px;
+    opacity: 0.4;
+    margin-bottom: 20px;
+    font-style: italic;
+  }
+  #sidebar-tags {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-bottom: 20px;
+  }
+  .tag {
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    opacity: 0.85;
+  }
+  #sidebar-desc {
+    font-size: 14px;
+    line-height: 1.8;
+    opacity: 0.8;
+    margin-bottom: 20px;
+  }
+  #sidebar-ideas h4 {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: 0.4;
+    margin-bottom: 12px;
+  }
+  .idea-item {
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 8px;
+    border-left: 3px solid;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .idea-label {
+    font-weight: bold;
+    margin-bottom: 4px;
+    font-size: 12px;
+    letter-spacing: 0.3px;
+  }
+
+  /* Top bar */
+  #topbar {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    padding: 18px 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    z-index: 50;
+    background: linear-gradient(to bottom, rgba(10,10,20,0.9) 0%, transparent 100%);
+    pointer-events: none;
+  }
+  #topbar > * { pointer-events: auto; }
+
+  #title {
+    font-size: 15px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    opacity: 0.6;
+    font-weight: normal;
+  }
+
+  #search-wrap {
+    position: relative;
+    margin-left: auto;
+  }
+  #search {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px;
+    padding: 8px 16px 8px 36px;
+    color: #e8e0d0;
+    font-size: 13px;
+    width: 200px;
+    outline: none;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  #search:focus {
+    border-color: rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.1);
+  }
+  #search::placeholder { opacity: 0.35; }
+  .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: 0.3;
+    font-size: 13px;
+  }
+
+  /* Legend */
+  #legend {
+    position: fixed;
+    bottom: 24px; left: 24px;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: 0.5;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  .legend-item:hover { opacity: 1; }
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Controls hint */
+  #hint {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    opacity: 0.25;
+    text-align: right;
+    line-height: 1.8;
+    z-index: 50;
+  }
+
+  /* Node labels */
+  .node-label {
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Tooltip */
+  #tooltip {
+    position: fixed;
+    background: rgba(10,10,20,0.92);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 200;
+    max-width: 220px;
+    backdrop-filter: blur(8px);
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tip-name { font-size: 13px; margin-bottom: 4px; }
+  #tooltip .tip-desc { opacity: 0.6; font-size: 11px; line-height: 1.5; }
+
+  /* Pulse animation for theme nodes */
+  @keyframes pulse {
+    0%, 100% { opacity: 0.15; }
+    50% { opacity: 0.35; }
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span id="title">Philosophy · Mind Map</span>
+  <div id="search-wrap">
+    <span class="search-icon">⌕</span>
+    <input id="search" type="text" placeholder="Search thinkers & ideas…">
+  </div>
+</div>
+
+<svg id="canvas"></svg>
+
+<div id="sidebar">
+  <button id="sidebar-close">✕</button>
+  <div id="sidebar-type"></div>
+  <div id="sidebar-name"></div>
+  <div id="sidebar-years"></div>
+  <div id="sidebar-tags"></div>
+  <div id="sidebar-desc"></div>
+  <div id="sidebar-ideas">
+    <h4>Key Ideas</h4>
+    <div id="ideas-list"></div>
+  </div>
+</div>
+
+<div id="legend"></div>
+<div id="hint">Scroll to zoom · Drag to pan<br>Click any node to explore</div>
+<div id="tooltip"><div class="tip-name" id="tip-name"></div><div class="tip-desc" id="tip-desc"></div></div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+
+const THEMES = {
+  mind:       { label: 'MIND',        color: '#7eb8d4', emoji: '◎' },
+  body:       { label: 'BODY',        color: '#c8a26e', emoji: '◉' },
+  ethics:     { label: 'ETHICS',      color: '#88c98a', emoji: '◈' },
+  metaphysics:{ label: 'METAPHYSICS', color: '#b88fd4', emoji: '◇' },
+  existence:  { label: 'EXISTENCE',   color: '#d47e7e', emoji: '◆' },
+  knowledge:  { label: 'KNOWLEDGE',   color: '#7edbc8', emoji: '◑' },
+  politics:   { label: 'POLITICS',    color: '#d4c26e', emoji: '◐' },
+  language:   { label: 'LANGUAGE',    color: '#8ab4d4', emoji: '◒' },
+  power:      { label: 'POWER',       color: '#d4887e', emoji: '◓' },
+};
+
+const philosophers = [
+  {
+    id: 'kant',
+    label: 'Immanuel Kant',
+    years: '1724 – 1804',
+    nationality: 'Prussian',
+    themes: ['ethics','knowledge','mind','metaphysics'],
+    desc: 'Kant attempted a "Copernican revolution" in philosophy — arguing that the mind actively structures experience rather than passively receiving it. He sought to reconcile rationalism and empiricism, and laid out a universal moral framework based on pure reason.',
+    ideas: [
+      { name: 'Categorical Imperative', text: 'Act only according to a maxim you could will to become universal law. Morality is binding on all rational beings.' },
+      { name: 'Transcendental Idealism', text: 'Space, time, and causality are not features of the world-in-itself but frameworks the mind imposes on experience.' },
+      { name: 'Noumenon vs. Phenomenon', text: 'We can only know things as they appear to us (phenomena); the thing-in-itself (noumenon) is forever beyond reach.' },
+      { name: 'Autonomy & Dignity', text: 'Every rational person must be treated as an end in themselves, never merely as a means.' },
+    ]
+  },
+  {
+    id: 'spinoza',
+    label: 'Baruch Spinoza',
+    years: '1632 – 1677',
+    nationality: 'Dutch',
+    themes: ['metaphysics','ethics','mind','body'],
+    desc: 'Spinoza argued there is only one infinite substance — God or Nature — of which mind and matter are two attributes. His Ethics, written in geometric form, traces freedom as understanding necessity, and love of God as intellectual joy.',
+    ideas: [
+      { name: 'God or Nature (Deus sive Natura)', text: 'God and Nature are identical. There is only one infinite substance with infinite attributes.' },
+      { name: 'Mind-Body Parallelism', text: 'Mind and body are not two substances but two attributes of the same singular reality; they run in perfect parallel.' },
+      { name: 'Conatus', text: 'Every thing strives to persist in its own being. This striving is its essence.' },
+      { name: 'Intellectual Freedom', text: 'Freedom is not free will but clarity — understanding the causal order liberates us from bondage to passions.' },
+    ]
+  },
+  {
+    id: 'nietzsche',
+    label: 'Friedrich Nietzsche',
+    years: '1844 – 1900',
+    nationality: 'German',
+    themes: ['ethics','existence','power','mind'],
+    desc: 'Nietzsche diagnosed the death of God and the crisis of nihilism in Western culture. He called for a revaluation of all values — rejecting pity and herd morality in favor of a creative, life-affirming force he called the will to power.',
+    ideas: [
+      { name: 'Will to Power', text: 'The fundamental drive in life is not survival but the expression, expansion, and overcoming of oneself.' },
+      { name: 'Übermensch', text: 'The Overman is a projected ideal — a creator of values who does not inherit moral frameworks but forges new ones.' },
+      { name: 'Eternal Recurrence', text: 'Could you will your life to repeat infinitely? This thought experiment is a test for the affirmation of life.' },
+      { name: 'Master & Slave Morality', text: '"Good/bad" (aristocratic) vs. "good/evil" (resentment of the powerless). Morality as a battlefield of forces.' },
+    ]
+  },
+  {
+    id: 'descartes',
+    label: 'René Descartes',
+    years: '1596 – 1650',
+    nationality: 'French',
+    themes: ['mind','body','knowledge'],
+    desc: 'Descartes searched for an indubitable foundation for knowledge by doubting everything. He found it in the thinking self. His dualism split mind and body into two separate substances, a problem that still haunts philosophy today.',
+    ideas: [
+      { name: 'Cogito ergo sum', text: '"I think, therefore I am." The one truth that survives radical doubt — the thinking self cannot doubt its own existence while thinking.' },
+      { name: 'Mind-Body Dualism', text: 'Mind (res cogitans) and body (res extensa) are entirely different substances. How they interact is the "hard problem."' },
+      { name: 'Method of Doubt', text: 'Systematic skepticism as a philosophical method — reject anything that can possibly be doubted to find certain foundations.' },
+      { name: 'Innate Ideas', text: 'Some ideas (e.g. God, mathematical truths) are not learned from experience but are built into the rational mind.' },
+    ]
+  },
+  {
+    id: 'hume',
+    label: 'David Hume',
+    years: '1711 – 1776',
+    nationality: 'Scottish',
+    themes: ['knowledge','mind','ethics'],
+    desc: 'Hume pushed empiricism to its radical limits. He argued that causation, the self, and much of what we take for granted are habits of mind rather than necessary truths. His skepticism woke Kant from "dogmatic slumber."',
+    ideas: [
+      { name: 'Bundle Theory of Self', text: 'There is no persistent self — only a bundle of perceptions following one another like a stream of images.' },
+      { name: 'Causation as Habit', text: 'We never perceive necessary connection between cause and effect — only constant conjunction. Causation is a habit of expectation.' },
+      { name: 'Is-Ought Gap', text: 'No moral "ought" can be logically derived from factual "is." Ethics cannot be grounded in pure reason alone.' },
+      { name: 'Impressions & Ideas', text: 'All knowledge originates in sense impressions; ideas are faint copies of them.' },
+    ]
+  },
+  {
+    id: 'plato',
+    label: 'Plato',
+    years: 'c. 428 – 348 BCE',
+    nationality: 'Greek',
+    themes: ['metaphysics','knowledge','ethics','politics'],
+    desc: 'Plato posited a realm of eternal, perfect Forms of which the physical world is a mere shadow. Only philosophers who ascend from appearance to the Form of the Good are fit to rule — a vision expressed through the allegory of the cave.',
+    ideas: [
+      { name: 'Theory of Forms', text: 'Concrete things are imperfect copies of eternal abstract Forms. The Form of the Good is the highest reality.' },
+      { name: 'Allegory of the Cave', text: 'Humans are prisoners who mistake shadows for reality. Philosophy is the liberation that turns us toward the light.' },
+      { name: 'Tripartite Soul', text: 'The soul has three parts: reason, spirit, and appetite. Justice is their proper harmony.' },
+      { name: 'Philosopher-King', text: 'The just city is ruled by those who have seen the Good — reason must govern appetite and passion.' },
+    ]
+  },
+  {
+    id: 'aristotle',
+    label: 'Aristotle',
+    years: '384 – 322 BCE',
+    nationality: 'Greek',
+    themes: ['ethics','metaphysics','knowledge','body'],
+    desc: 'Aristotle grounded philosophy in the observable world. Against Plato, he argued that form is inseparable from matter. His ethics centers on flourishing (eudaimonia) through virtue and practical wisdom cultivated by habit.',
+    ideas: [
+      { name: 'Eudaimonia', text: 'The highest human good is flourishing — living and acting in accordance with one\'s rational nature and virtues.' },
+      { name: 'Virtue Ethics', text: 'Virtues are cultivated habits of character — the mean between extremes (e.g. courage between cowardice and recklessness).' },
+      { name: 'Hylomorphism', text: 'Every substance is matter (hyle) shaped by form (morphe). Form is not separate from things but their organizing principle.' },
+      { name: 'Four Causes', text: 'To explain anything fully you need: material, formal, efficient, and final cause — the purpose toward which it moves.' },
+    ]
+  },
+  {
+    id: 'hegel',
+    label: 'G.W.F. Hegel',
+    years: '1770 – 1831',
+    nationality: 'German',
+    themes: ['metaphysics','mind','existence','politics'],
+    desc: 'Hegel saw reality as Spirit (Geist) unfolding through history via dialectical contradiction. His Phenomenology traces consciousness from immediate sense-certainty to absolute knowing — a vast drama of self-recognizing mind.',
+    ideas: [
+      { name: 'Dialectics (Thesis–Antithesis–Synthesis)', text: 'Reality develops through contradiction: every position calls forth its negation, which resolves into a higher unity.' },
+      { name: 'Absolute Spirit (Geist)', text: 'The universe is Mind coming to full self-knowledge through history, nature, art, religion, and philosophy.' },
+      { name: 'Master–Slave Dialectic', text: 'Self-consciousness needs recognition from another consciousness. The struggle for recognition shapes social freedom.' },
+      { name: 'Sittlichkeit', text: 'Ethical life is not abstract duty but concrete social institutions — family, civil society, the state.' },
+    ]
+  },
+  {
+    id: 'sartre',
+    label: 'Jean-Paul Sartre',
+    years: '1905 – 1980',
+    nationality: 'French',
+    themes: ['existence','ethics','mind','body'],
+    desc: 'For Sartre, existence precedes essence — we are thrown into the world without predetermined nature and must create ourselves through radical freedom. This freedom is inescapable and comes with absolute responsibility.',
+    ideas: [
+      { name: 'Existence Precedes Essence', text: 'There is no human nature prior to existence. We define ourselves through our choices and actions.' },
+      { name: 'Radical Freedom & Responsibility', text: 'We are "condemned to be free." Every act is a choice, and we are fully responsible — no excuses, no alibis.' },
+      { name: 'Bad Faith (Mauvaise Foi)', text: 'Denying one\'s freedom by pretending one\'s choices are fixed — a form of self-deception that Sartre calls "flight from freedom."' },
+      { name: 'Being-for-itself vs. Being-in-itself', text: 'Consciousness (pour-soi) is nothingness that brings negation into the world; things (en-soi) simply are what they are.' },
+    ]
+  },
+  {
+    id: 'camus',
+    label: 'Albert Camus',
+    years: '1913 – 1960',
+    nationality: 'Algerian-French',
+    themes: ['existence','ethics'],
+    desc: 'Camus confronted the Absurd — the collision between the human need for meaning and the universe\'s silence. Unlike Sartre\'s existentialism, Camus rejected both nihilism and the "leap of faith." He advocated revolt: living fully without resolution.',
+    ideas: [
+      { name: 'The Absurd', text: 'The absurd arises from the clash between humans demanding meaning and the world\'s unreasonable silence. The first philosophical question is: why not suicide?' },
+      { name: 'Revolt without Resolution', text: 'We must imagine Sisyphus happy — accepting the absurd without escape, continuing to push the rock as an act of defiance.' },
+      { name: 'Solidarity', text: 'In a meaningless world, human solidarity and compassion become the only source of value. The Plague is an allegory of this.' },
+    ]
+  },
+  {
+    id: 'heidegger',
+    label: 'Martin Heidegger',
+    years: '1889 – 1976',
+    nationality: 'German',
+    themes: ['existence','mind','language','metaphysics'],
+    desc: 'Heidegger asked the forgotten question: what does it mean to Be? His analysis of Dasein (human being-in-the-world) reveals that we are always already embedded in a world of meaning, care, and finitude. Authenticity means owning one\'s mortality.',
+    ideas: [
+      { name: 'Being and Time (Dasein)', text: 'Humans exist as "Being-in-the-world" — we are always already engaged in a world before we reflect on it.' },
+      { name: 'Thrownness & Care', text: 'We are thrown into a situation we did not choose. The structure of human existence is care (Sorge) — projection into possibilities.' },
+      { name: 'Being-toward-death', text: 'Authenticity arises when we confront our own mortality and live as finite, irreplaceable individuals rather than "the they."' },
+      { name: 'Language as the House of Being', text: 'Language is not a tool but the medium through which Being discloses itself. "Man speaks, and in speaking, Being speaks."' },
+    ]
+  },
+  {
+    id: 'wittgenstein',
+    label: 'Ludwig Wittgenstein',
+    years: '1889 – 1951',
+    nationality: 'Austrian-British',
+    themes: ['language','mind','knowledge'],
+    desc: 'Wittgenstein transformed philosophy by making language its central problem. His early work saw language as picturing facts; his late work dismantled this, showing that meaning is use within a "form of life." Most philosophical problems dissolve as linguistic confusions.',
+    ideas: [
+      { name: 'Picture Theory (Tractatus)', text: 'Language pictures facts about the world. What cannot be stated — ethics, aesthetics, the mystical — must be passed over in silence.' },
+      { name: 'Language Games', text: 'Meaning is not fixed by reference but by use within a practice or "form of life." Words mean what we do with them.' },
+      { name: 'Private Language Argument', text: 'A purely private language — known only to one person — is impossible. Language is inherently public and rule-governed.' },
+      { name: 'Dissolving Philosophy', text: 'Philosophy\'s task is therapeutic — to dissolve pseudo-problems arising from language misuse, not to produce theories.' },
+    ]
+  },
+  {
+    id: 'marx',
+    label: 'Karl Marx',
+    years: '1818 – 1883',
+    nationality: 'German',
+    themes: ['politics','ethics','power'],
+    desc: 'Marx inverted Hegel\'s idealism: it is material conditions, not ideas, that drive history. His analysis of capitalism revealed alienation — workers estranged from their labor, product, and species-being — and predicted its revolutionary overthrow.',
+    ideas: [
+      { name: 'Historical Materialism', text: 'The economic base (forces and relations of production) determines the ideological superstructure (law, religion, culture).' },
+      { name: 'Alienation', text: 'Under capitalism, workers are estranged from their labor (a commodity), their product (owned by others), and their human potential.' },
+      { name: 'Class Struggle', text: '"History is the history of class struggles." The conflict between bourgeoisie and proletariat drives historical change.' },
+      { name: 'Critique of Ideology', text: 'Ideas that justify the existing order are "ideology" — the ruling class\'s ideas become the ruling ideas.' },
+    ]
+  },
+  {
+    id: 'locke',
+    label: 'John Locke',
+    years: '1632 – 1704',
+    nationality: 'English',
+    themes: ['politics','knowledge','mind'],
+    desc: 'Locke argued that the mind begins as a blank slate shaped entirely by experience. Politically, he grounded government in consent and natural rights — life, liberty, and property — laying the foundation for modern liberalism.',
+    ideas: [
+      { name: 'Tabula Rasa', text: 'The mind is a blank tablet at birth; all knowledge derives from sensory experience and reflection on it.' },
+      { name: 'Natural Rights', text: 'Every person has inalienable rights to life, liberty, and property derived from natural law, not the state.' },
+      { name: 'Social Contract & Consent', text: 'Legitimate government rests on the consent of the governed. A government that violates natural rights may be dissolved.' },
+      { name: 'Religious Toleration', text: 'The state has no authority over religious belief; toleration is both rational and just.' },
+    ]
+  },
+  {
+    id: 'rousseau',
+    label: 'Jean-Jacques Rousseau',
+    years: '1712 – 1778',
+    nationality: 'Genevan-French',
+    themes: ['politics','ethics','existence'],
+    desc: 'Rousseau believed humans are naturally good but corrupted by civilization and inequality. His Social Contract sought to reconcile individual freedom with collective authority through the idea of the General Will.',
+    ideas: [
+      { name: 'Natural Goodness', text: '"Man is born free, and everywhere he is in chains." The natural human is uncorrupted; society and property create vice.' },
+      { name: 'General Will (Volonté Générale)', text: 'The General Will is what is truly best for the community as a whole — distinct from the mere "will of all" (aggregate preferences).' },
+      { name: 'Social Inequality', text: 'Private property created inequality, which then required laws that protect the rich — a rigged social contract.' },
+    ]
+  },
+  {
+    id: 'schopenhauer',
+    label: 'Arthur Schopenhauer',
+    years: '1788 – 1860',
+    nationality: 'German',
+    themes: ['metaphysics','mind','body','ethics'],
+    desc: 'Schopenhauer argued that the ultimate reality behind Kant\'s phenomena is blind, irrational Will — a ceaseless striving that underlies all life. His pessimism held that existence is suffering; liberation comes through aesthetic contemplation or ascetic denial.',
+    ideas: [
+      { name: 'Will as Thing-in-Itself', text: 'Beneath the world of representation (Vorstellung) lies the Will (Wille) — blind, striving, purposeless force.' },
+      { name: 'Pessimism & Suffering', text: 'Life is fundamentally suffering because desire is insatiable. Every satisfaction is temporary and followed by new craving.' },
+      { name: 'Aesthetic Liberation', text: 'In deep aesthetic experience (especially music), we temporarily escape the tyranny of the Will.' },
+      { name: 'Compassion as Ethics', text: 'The only genuine virtue is compassion — recognizing that the suffering of others is our own, since we share the same Will.' },
+    ]
+  },
+  {
+    id: 'beauvoir',
+    label: 'Simone de Beauvoir',
+    years: '1908 – 1986',
+    nationality: 'French',
+    themes: ['existence','ethics','body','politics'],
+    desc: 'De Beauvoir applied existentialist freedom to the concrete situation of women. Her insight that "one is not born, but rather becomes, a woman" revealed gender as a social construction enforced through lived embodiment and the male gaze.',
+    ideas: [
+      { name: '"One Is Not Born a Woman"', text: 'Femininity is not biology but a social and historical construction imposed on bodies through culture and power.' },
+      { name: 'Situated Freedom', text: 'Freedom is not abstract but exercised within a concrete situation — class, race, gender all condition one\'s possibilities.' },
+      { name: 'The Other', text: 'Women are constructed as the "Other" — the object against which man defines himself as subject.' },
+      { name: 'Reciprocal Recognition', text: 'Genuine human relationship requires recognizing the other as a free subject, not objectifying or defining them.' },
+    ]
+  },
+  {
+    id: 'foucault',
+    label: 'Michel Foucault',
+    years: '1926 – 1984',
+    nationality: 'French',
+    themes: ['power','knowledge','body','politics'],
+    desc: 'Foucault examined how power operates not through repression but by producing subjects, knowledge, and norms. His archaeological and genealogical methods revealed how prisons, asylums, sexuality, and medicine became sites of disciplinary power.',
+    ideas: [
+      { name: 'Power/Knowledge', text: 'Power and knowledge are inseparable: knowledge claims are always effects of power; power operates through regimes of truth.' },
+      { name: 'Disciplinary Society', text: 'Modern power is not sovereign but disciplinary — it normalizes through surveillance, examination, and the shaping of bodies.' },
+      { name: 'Genealogy', text: 'History should trace not origins but descent — revealing how contingent struggles produced what appears natural or necessary.' },
+      { name: 'Biopolitics', text: 'Modern states govern populations as biological entities — managing life, sexuality, health, and death.' },
+    ]
+  },
+  {
+    id: 'hobbes',
+    label: 'Thomas Hobbes',
+    years: '1588 – 1679',
+    nationality: 'English',
+    themes: ['politics','ethics','existence'],
+    desc: 'Hobbes described the natural human state as a "war of all against all" where life is "solitary, poor, nasty, brutish and short." To escape this, rational agents authorize a sovereign (Leviathan) with absolute power to maintain peace.',
+    ideas: [
+      { name: 'State of Nature', text: 'Without authority, life is a war of all against all. Self-preservation drives humans into this condition.' },
+      { name: 'Social Contract (Leviathan)', text: 'People covenant to surrender natural rights to a sovereign in exchange for security and civil order.' },
+      { name: 'Materialism', text: 'Everything, including mind, sensation, and reasoning, is ultimately matter in motion.' },
+    ]
+  },
+  {
+    id: 'leibniz',
+    label: 'G.W. Leibniz',
+    years: '1646 – 1716',
+    nationality: 'German',
+    themes: ['metaphysics','mind','knowledge'],
+    desc: 'Leibniz proposed that reality consists of infinite immaterial, soul-like units called monads, each reflecting the entire universe from its own perspective. God chose the best of all possible worlds — a claim Voltaire skewered in Candide.',
+    ideas: [
+      { name: 'Monads', text: 'Reality is composed of indivisible, immaterial, windowless monads — each an active perception that mirrors the universe.' },
+      { name: 'Pre-established Harmony', text: 'Mind and body do not interact; God pre-programmed them to run in perfect synchrony, like two clocks set at once.' },
+      { name: 'Best of All Possible Worlds', text: 'God, being perfect, created the best possible world — evil and suffering are necessary within the optimal totality.' },
+    ]
+  },
+  {
+    id: 'mill',
+    label: 'John Stuart Mill',
+    years: '1806 – 1873',
+    nationality: 'English',
+    themes: ['ethics','politics','knowledge'],
+    desc: 'Mill refined Bentham\'s utilitarianism to account for quality of pleasures, not just quantity. He was also a foundational liberal thinker, arguing in On Liberty that individual freedom should be limited only to prevent harm to others.',
+    ideas: [
+      { name: 'Utilitarianism', text: 'The right action maximizes overall happiness. Higher pleasures (intellectual, moral) count more than mere bodily pleasure.' },
+      { name: 'Harm Principle', text: 'The only legitimate reason to restrict individual liberty is to prevent harm to others. Personal freedom is otherwise inviolable.' },
+      { name: 'Epistemic Liberty', text: 'Free speech and intellectual diversity are essential — even false opinions test and sharpen true ones.' },
+    ]
+  },
+];
+
+// Build nodes and links
+const themeNodes = Object.entries(THEMES).map(([id, t]) => ({
+  id, label: t.label, color: t.color, type: 'theme', radius: 28, desc: ''
+}));
+
+const philNodes = philosophers.map(p => ({
+  id: p.id, label: p.label, color: '#b0a090', type: 'philosopher',
+  radius: 18, data: p
+}));
+
+const nodes = [...themeNodes, ...philNodes];
+
+const links = [];
+philosophers.forEach(p => {
+  p.themes.forEach(t => {
+    links.push({ source: p.id, target: t, strength: 0.6 });
+  });
+});
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+
+const W = window.innerWidth, H = window.innerHeight;
+const svg = d3.select('#canvas')
+  .attr('width', W).attr('height', H);
+
+// Glow filter
+const defs = svg.append('defs');
+const glowFilter = defs.append('filter').attr('id','glow').attr('x','-50%').attr('y','-50%').attr('width','200%').attr('height','200%');
+glowFilter.append('feGaussianBlur').attr('stdDeviation','4').attr('result','blur');
+const feMerge = glowFilter.append('feMerge');
+feMerge.append('feMergeNode').attr('in','blur');
+feMerge.append('feMergeNode').attr('in','SourceGraphic');
+
+// Add radial gradient for theme nodes
+Object.entries(THEMES).forEach(([id, t]) => {
+  const grad = defs.append('radialGradient').attr('id',`grad-${id}`);
+  grad.append('stop').attr('offset','0%').attr('stop-color',t.color).attr('stop-opacity',0.9);
+  grad.append('stop').attr('offset','100%').attr('stop-color',t.color).attr('stop-opacity',0.4);
+});
+
+const g = svg.append('g');
+
+// Zoom
+const zoom = d3.zoom()
+  .scaleExtent([0.15, 4])
+  .on('zoom', e => g.attr('transform', e.transform));
+svg.call(zoom);
+
+// Simulation
+const sim = d3.forceSimulation(nodes)
+  .force('link', d3.forceLink(links).id(d => d.id).distance(d => d.source.type === 'theme' ? 140 : 100).strength(0.5))
+  .force('charge', d3.forceManyBody().strength(d => d.type === 'theme' ? -800 : -300))
+  .force('center', d3.forceCenter(W/2, H/2))
+  .force('collision', d3.forceCollide().radius(d => d.radius + 16))
+  .alphaDecay(0.025);
+
+// Draw links
+const linkSel = g.append('g').attr('class','links')
+  .selectAll('line')
+  .data(links).enter().append('line')
+  .attr('stroke', d => {
+    const target = nodes.find(n => n.id === (typeof d.target === 'object' ? d.target.id : d.target));
+    return target ? target.color : '#555';
+  })
+  .attr('stroke-opacity', 0.25)
+  .attr('stroke-width', 1.2);
+
+// Theme halos
+const themeHalos = g.append('g').attr('class','halos')
+  .selectAll('circle')
+  .data(themeNodes).enter().append('circle')
+  .attr('r', d => d.radius * 2.2)
+  .attr('fill', d => d.color)
+  .attr('fill-opacity', 0.06)
+  .attr('stroke', d => d.color)
+  .attr('stroke-opacity', 0.12)
+  .attr('stroke-width', 1);
+
+// Draw nodes
+const nodeSel = g.append('g').attr('class','nodes')
+  .selectAll('g')
+  .data(nodes).enter().append('g')
+  .attr('class','node')
+  .style('cursor','pointer')
+  .call(d3.drag()
+    .on('start', (e,d) => { if(!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+    .on('drag', (e,d) => { d.fx=e.x; d.fy=e.y; })
+    .on('end', (e,d) => { if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; })
+  )
+  .on('click', handleClick)
+  .on('mouseover', handleHover)
+  .on('mouseout', hideTooltip);
+
+// Circle backgrounds
+nodeSel.append('circle')
+  .attr('r', d => d.radius)
+  .attr('fill', d => d.type === 'theme' ? `url(#grad-${d.id})` : 'rgba(30,28,40,0.85)')
+  .attr('stroke', d => d.type === 'theme' ? d.color : 'rgba(255,255,255,0.15)')
+  .attr('stroke-width', d => d.type === 'theme' ? 1.5 : 1)
+  .attr('filter', d => d.type === 'theme' ? 'url(#glow)' : null);
+
+// Labels
+nodeSel.append('text')
+  .attr('text-anchor','middle')
+  .attr('dy', d => d.type === 'theme' ? '0.35em' : '-1.5px')
+  .attr('fill', d => d.type === 'theme' ? d.color : '#d8d0c4')
+  .attr('font-size', d => d.type === 'theme' ? '10px' : '11px')
+  .attr('font-weight', d => d.type === 'theme' ? 'bold' : 'normal')
+  .attr('letter-spacing', d => d.type === 'theme' ? '1.5px' : '0')
+  .text(d => d.type === 'theme' ? d.label : d.label.split(' ').pop());
+
+// Philosopher first name (smaller, above)
+nodeSel.filter(d => d.type === 'philosopher').append('text')
+  .attr('text-anchor','middle')
+  .attr('dy', '11px')
+  .attr('fill','rgba(200,192,182,0.5)')
+  .attr('font-size','9px')
+  .text(d => d.label.split(' ').slice(0,-1).join(' '));
+
+sim.on('tick', () => {
+  linkSel
+    .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+  nodeSel.attr('transform', d => `translate(${d.x},${d.y})`);
+  themeHalos.attr('cx', d => d.x).attr('cy', d => d.y);
+});
+
+// ─── SIDEBAR ─────────────────────────────────────────────────────────────────
+
+function handleClick(event, d) {
+  event.stopPropagation();
+  openSidebar(d);
+
+  // Highlight connected nodes
+  const connected = new Set([d.id]);
+  links.forEach(l => {
+    const sid = typeof l.source === 'object' ? l.source.id : l.source;
+    const tid = typeof l.target === 'object' ? l.target.id : l.target;
+    if(sid === d.id) connected.add(tid);
+    if(tid === d.id) connected.add(sid);
+  });
+
+  nodeSel.selectAll('circle').attr('opacity', n => connected.has(n.id) ? 1 : 0.25);
+  nodeSel.selectAll('text').attr('opacity', n => connected.has(n.id) ? 1 : 0.2);
+  linkSel.attr('opacity', l => {
+    const sid = typeof l.source === 'object' ? l.source.id : l.source;
+    const tid = typeof l.target === 'object' ? l.target.id : l.target;
+    return (sid === d.id || tid === d.id) ? 0.8 : 0.05;
+  });
+  themeHalos.attr('opacity', n => connected.has(n.id) ? 1 : 0.2);
+}
+
+svg.on('click', () => {
+  closeSidebar();
+  nodeSel.selectAll('circle').attr('opacity', 1);
+  nodeSel.selectAll('text').attr('opacity', 1);
+  linkSel.attr('opacity', 1);
+  themeHalos.attr('opacity', 1);
+});
+
+function openSidebar(d) {
+  const sidebar = document.getElementById('sidebar');
+  sidebar.classList.add('open');
+
+  if(d.type === 'theme') {
+    document.getElementById('sidebar-type').textContent = 'THEME';
+    document.getElementById('sidebar-name').textContent = THEMES[d.id].label;
+    document.getElementById('sidebar-years').textContent = '';
+    document.getElementById('sidebar-tags').innerHTML = '';
+    document.getElementById('sidebar-desc').textContent = getThemeDesc(d.id);
+    document.getElementById('ideas-list').innerHTML = '';
+  } else {
+    const p = d.data;
+    const themeColors = p.themes.map(t => THEMES[t]);
+    document.getElementById('sidebar-type').textContent = 'PHILOSOPHER · ' + p.nationality;
+    document.getElementById('sidebar-name').textContent = p.label;
+    document.getElementById('sidebar-years').textContent = p.years;
+    document.getElementById('sidebar-tags').innerHTML = p.themes.map(t =>
+      `<span class="tag" style="background:${THEMES[t].color}22;color:${THEMES[t].color};border:1px solid ${THEMES[t].color}44">${THEMES[t].label}</span>`
+    ).join('');
+    document.getElementById('sidebar-desc').textContent = p.desc;
+    const primaryColor = themeColors[0]?.color || '#888';
+    document.getElementById('ideas-list').innerHTML = p.ideas.map(idea =>
+      `<div class="idea-item" style="border-color:${primaryColor}88">
+        <div class="idea-label" style="color:${primaryColor}">${idea.name}</div>
+        ${idea.text}
+      </div>`
+    ).join('');
+  }
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+}
+document.getElementById('sidebar-close').addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeSidebar();
+  nodeSel.selectAll('circle').attr('opacity', 1);
+  nodeSel.selectAll('text').attr('opacity', 1);
+  linkSel.attr('opacity', 1);
+  themeHalos.attr('opacity', 1);
+});
+
+function getThemeDesc(id) {
+  const descs = {
+    mind: 'The philosophy of mind grapples with consciousness, perception, thought, and the nature of the self. From Descartes\' ghost-in-the-machine to Hume\'s bundle theory, thinkers disagree on whether mind is substance, process, or illusion.',
+    body: 'What is the relationship between physical matter and lived experience? This cluster spans Cartesian dualism, Spinoza\'s parallelism, Merleau-Ponty\'s phenomenology of the body, and de Beauvoir\'s situated embodiment.',
+    ethics: 'How should one live? What makes an action right? Ethics ranges from Aristotle\'s virtue-centered eudaimonia, through Kant\'s rational duty, to utilitarian calculation, Nietzschean revaluation, and existentialist responsibility.',
+    metaphysics: 'The study of what ultimately exists — substance, being, causality, and the structure of reality. Central debates: monism vs. dualism, idealism vs. materialism, necessity vs. contingency.',
+    existence: 'Existentialism confronts the human condition: freedom, anxiety, authenticity, death, and the burden of creating meaning in a universe that offers none. Sartre, Heidegger, Camus, and de Beauvoir are central voices.',
+    knowledge: 'Epistemology asks: what can we know, and how? Rationalists trust reason; empiricists trust experience. Kant tried a synthesis. Hume showed causation might be nothing but habit. Wittgenstein showed language sets the limits.',
+    politics: 'Political philosophy asks about justice, legitimate authority, and the good society. From Plato\'s philosopher-king and Hobbes\' sovereign to Locke\'s consent, Rousseau\'s general will, and Marx\'s class struggle.',
+    language: 'The philosophy of language examines meaning, reference, and truth. Wittgenstein\'s evolution from picture theory to language games transformed how we understand what language does and what philosophy can achieve.',
+    power: 'Who holds power, how is it exercised, and who benefits? Nietzsche saw power as the fundamental drive; Marx located it in class and capital; Foucault dispersed it into discourse, institutions, and bodies.',
+  };
+  return descs[id] || '';
+}
+
+// ─── TOOLTIP ─────────────────────────────────────────────────────────────────
+
+function handleHover(event, d) {
+  const tip = document.getElementById('tooltip');
+  document.getElementById('tip-name').textContent = d.type === 'theme' ? THEMES[d.id].label : d.label;
+  document.getElementById('tip-desc').textContent = d.type === 'theme'
+    ? 'Click to explore this theme'
+    : (d.data ? d.data.years + ' · ' + d.data.nationality : '');
+  tip.classList.add('show');
+  moveTip(event);
+  document.addEventListener('mousemove', moveTip);
+}
+function hideTooltip() {
+  document.getElementById('tooltip').classList.remove('show');
+  document.removeEventListener('mousemove', moveTip);
+}
+function moveTip(e) {
+  const tip = document.getElementById('tooltip');
+  tip.style.left = (e.clientX + 14) + 'px';
+  tip.style.top = (e.clientY - 10) + 'px';
+}
+
+// ─── LEGEND ──────────────────────────────────────────────────────────────────
+
+const legend = document.getElementById('legend');
+Object.entries(THEMES).forEach(([id, t]) => {
+  const div = document.createElement('div');
+  div.className = 'legend-item';
+  div.innerHTML = `<div class="legend-dot" style="background:${t.color}"></div>${t.label}`;
+  div.addEventListener('click', () => filterTheme(id));
+  legend.appendChild(div);
+});
+
+let activeFilter = null;
+function filterTheme(themeId) {
+  if(activeFilter === themeId) {
+    activeFilter = null;
+    nodeSel.selectAll('circle').attr('opacity', 1);
+    nodeSel.selectAll('text').attr('opacity', 1);
+    linkSel.attr('opacity', 1);
+    themeHalos.attr('opacity', 1);
+    document.querySelectorAll('.legend-item').forEach(el => el.style.opacity = '0.5');
+  } else {
+    activeFilter = themeId;
+    const relevantPhils = new Set(philosophers.filter(p => p.themes.includes(themeId)).map(p => p.id));
+    relevantPhils.add(themeId);
+    nodeSel.selectAll('circle').attr('opacity', n => relevantPhils.has(n.id) ? 1 : 0.12);
+    nodeSel.selectAll('text').attr('opacity', n => relevantPhils.has(n.id) ? 1 : 0.06);
+    linkSel.attr('opacity', l => {
+      const sid = typeof l.source === 'object' ? l.source.id : l.source;
+      const tid = typeof l.target === 'object' ? l.target.id : l.target;
+      return (sid === themeId || tid === themeId) ? 0.6 : 0.03;
+    });
+    themeHalos.attr('opacity', n => n.id === themeId ? 1 : 0.1);
+    document.querySelectorAll('.legend-item').forEach((el, i) => {
+      el.style.opacity = Object.keys(THEMES)[i] === themeId ? '1' : '0.3';
+    });
+    closeSidebar();
+  }
+}
+
+// ─── SEARCH ──────────────────────────────────────────────────────────────────
+
+document.getElementById('search').addEventListener('input', function() {
+  const q = this.value.toLowerCase().trim();
+  if(!q) {
+    nodeSel.selectAll('circle').attr('opacity', 1);
+    nodeSel.selectAll('text').attr('opacity', 1);
+    linkSel.attr('opacity', 1);
+    themeHalos.attr('opacity', 1);
+    return;
+  }
+  const matched = new Set();
+  nodes.forEach(n => {
+    const lbl = n.label.toLowerCase();
+    if(lbl.includes(q)) matched.add(n.id);
+    if(n.type === 'philosopher' && n.data) {
+      if(n.data.desc.toLowerCase().includes(q)) matched.add(n.id);
+      n.data.ideas.forEach(i => {
+        if(i.name.toLowerCase().includes(q) || i.text.toLowerCase().includes(q)) matched.add(n.id);
+      });
+      if(n.data.themes.some(t => THEMES[t].label.toLowerCase().includes(q))) matched.add(n.id);
+    }
+  });
+  // Also add theme nodes that match
+  Object.entries(THEMES).forEach(([id, t]) => {
+    if(t.label.toLowerCase().includes(q)) matched.add(id);
+  });
+  nodeSel.selectAll('circle').attr('opacity', n => matched.has(n.id) ? 1 : 0.08);
+  nodeSel.selectAll('text').attr('opacity', n => matched.has(n.id) ? 1 : 0.04);
+  linkSel.attr('opacity', 0.03);
+  themeHalos.attr('opacity', n => matched.has(n.id) ? 0.8 : 0.05);
+});
+
+// Reset on clear
+document.getElementById('search').addEventListener('keydown', function(e) {
+  if(e.key === 'Escape') {
+    this.value = '';
+    this.dispatchEvent(new Event('input'));
+  }
+});
+
+// Initial zoom to fit
+setTimeout(() => {
+  svg.transition().duration(1200).call(
+    zoom.transform,
+    d3.zoomIdentity.translate(W/2, H/2).scale(0.85).translate(-W/2, -H/2)
+  );
+}, 1800);
+
+</script>
+</body>
+</html>
+
