@@ -18,7 +18,7 @@
     width: 100vw;
   }
 
-  #canvas { width: 100vw; height: 100vh; }
+  #canvas { width: 100vw; height: 100vh; touch-action: none; }
 
   /* Sidebar */
   #sidebar {
@@ -227,6 +227,65 @@
     0%, 100% { opacity: 0.15; }
     50% { opacity: 0.35; }
   }
+
+  /* Legend toggle button (mobile only) */
+  #legend-toggle {
+    display: none;
+    position: fixed;
+    bottom: 24px; left: 24px;
+    background: rgba(10,10,20,0.85);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px;
+    padding: 6px 14px;
+    color: rgba(232,224,208,0.65);
+    font-family: 'Georgia', serif;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    z-index: 51;
+    backdrop-filter: blur(8px);
+    transition: color 0.2s, border-color 0.2s;
+  }
+  #legend-toggle:hover { color: #e8e0d0; border-color: rgba(255,255,255,0.28); }
+
+  /* ─── Responsive ─────────────────────────────────────────────────────────── */
+  @media (max-width: 768px) {
+    #hint { display: none; }
+
+    #sidebar { width: 100vw; }
+
+    #topbar {
+      padding: 12px 14px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #title {
+      font-size: 12px;
+      letter-spacing: 2px;
+    }
+    #search-wrap {
+      margin-left: 0;
+      flex: 1 1 100%;
+    }
+    #search { width: 100%; box-sizing: border-box; }
+
+    /* Legend hidden by default on mobile; toggle shows it */
+    #legend {
+      display: none;
+      bottom: 60px;
+      background: rgba(10,10,20,0.92);
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+      backdrop-filter: blur(12px);
+      max-height: 50vh;
+      overflow-y: auto;
+    }
+    #legend.mobile-open { display: flex; }
+
+    #legend-toggle { display: block; }
+  }
 </style>
 </head>
 <body>
@@ -255,6 +314,7 @@
 </div>
 
 <div id="legend"></div>
+<button id="legend-toggle">Themes ◈</button>
 <div id="hint">Scroll to zoom · Drag to pan<br>Click any node to explore</div>
 <div id="tooltip"><div class="tip-name" id="tip-name"></div><div class="tip-desc" id="tip-desc"></div></div>
 
@@ -643,6 +703,9 @@ const themeHalos = g.append('g').attr('class','halos')
   .attr('stroke-opacity', 0.12)
   .attr('stroke-width', 1);
 
+// Touch detection — skip hover tooltips on touch devices
+const isTouchDevice = navigator.maxTouchPoints > 0;
+
 // Draw nodes
 const nodeSel = g.append('g').attr('class','nodes')
   .selectAll('g')
@@ -655,8 +718,8 @@ const nodeSel = g.append('g').attr('class','nodes')
     .on('end', (e,d) => { if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; })
   )
   .on('click', handleClick)
-  .on('mouseover', handleHover)
-  .on('mouseout', hideTooltip);
+  .on('mouseover', isTouchDevice ? null : handleHover)
+  .on('mouseout', isTouchDevice ? null : hideTooltip);
 
 // Circle backgrounds
 nodeSel.append('circle')
@@ -892,6 +955,24 @@ setTimeout(() => {
     d3.zoomIdentity.translate(W/2, H/2).scale(0.85).translate(-W/2, -H/2)
   );
 }, 1800);
+
+// ─── RESIZE ──────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  const nW = window.innerWidth, nH = window.innerHeight;
+  svg.attr('width', nW).attr('height', nH);
+  sim.force('center', d3.forceCenter(nW/2, nH/2));
+  sim.alpha(0.1).restart();
+});
+
+// ─── LEGEND TOGGLE (mobile) ───────────────────────────────────────────────────
+document.getElementById('legend-toggle').addEventListener('click', () => {
+  document.getElementById('legend').classList.toggle('mobile-open');
+});
+
+// Close legend when clicking the canvas on mobile
+svg.on('click.legend', () => {
+  document.getElementById('legend').classList.remove('mobile-open');
+});
 
 </script>
 </body>
